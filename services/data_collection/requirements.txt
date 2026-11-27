@@ -1,0 +1,9 @@
+fastapi>=0.162.0
+uvicorn[standard]>=0.30.0
+python-dotenv>=1.0.0
+pyjwt[crypto]>=2.15.1
+pybaseball>=2.2.7
+pandas>=3.1.0
+dvc[s3]>=3.0.0
+dagshub>=0.7.3
+apscheduler>=3.11.3
