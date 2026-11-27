@@ -2,4 +2,26 @@
 name = "mlops-mlb-pitch"
 version = "0.1.0"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "apscheduler>=3.11.3",
+    "bcrypt==4.0.1",
+    "dagshub>=0.7.3",
+    "dotenv>=0.9.9",
+    "fastapi>=0.162.0",
+    "mlflow>=3.17.2",
+    "pandas>=3.1.0",
+    "passlib[bcrypt]>=1.7.4",
+    "pybaseball>=2.2.7",
+    "pyjwt[crypto]>=2.15.1",
+    "python-multipart>=0.0.33",
+    "scikit-learn>=1.9.1",
+    "skops>=0.16.0",
+    "xgboost>=3.4.1",
+]
+
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["."]
