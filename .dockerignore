@@ -1,0 +1,36 @@
+# Python virtual environments and caches
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# Version control and DVC (mounted as volumes at runtime, not baked into image)
+.git/
+.gitignore
+.dvc/
+
+# Large datasets and local artifacts (managed via volumes or DagsHub)
+data/
+mlruns/
+models/
+*.csv
+*.parquet
+*.skops
+*.pkl
+
+# Sensitive files and local environment variables
+.env
+.env.*
+
+# IDE, OS, and orchestration files not needed in container build context
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+docker-compose.yml
+nginx/

@@ -1,22 +1,39 @@
-# Environnement virtuel Python
+# Python virtual environments
 .venv/
 env/
 venv/
 
-# Caches et fichiers temporaires Python
+# Python caches and build artifacts
 __pycache__/
-*.pyc
-*.pyo
-*.pyd
+*.py[cod]
+*$py.class
 .pytest_cache/
+.ruff_cache/
+*.egg-info/
 
-# Chemins et notebooks de brouillon
+# Scratchpad notebooks
 notebooks/
-*.ipynb_checkpoints
+*.ipynb_checkpoints/
 
-# Variables d'environnement et secrets
+# Environment variables and sensitive credentials
 .env
+.env.*
+!.env.example
+services/auth/*.json
 
-# Fichiers système
+# OS-generated files
 .DS_Store
 Thumbs.db
+
+# Processed datasets and local ML tracking artifacts
+data/processed/
+mlruns/
+
+# Local models
+models/
+*.pkl
+*.skops
+
+# IDE
+.vscode/
+.idea/
