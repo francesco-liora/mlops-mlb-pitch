@@ -1,0 +1,72 @@
+services:
+  auth:
+    build:
+      context: .
+      dockerfile: services/auth/Dockerfile
+    container_name: mlops_auth
+    env_file:
+      - .env
+    restart: unless-stopped
+    networks:
+      - mlops_net
+
+  data_collection:
+    build:
+      context: .
+      dockerfile: services/data_collection/Dockerfile
+    container_name: mlops_data_collection
+    env_file:
+      - .env
+    volumes:
+      - ./data:/app/data
+      - ./.dvc:/app/.dvc
+      - ./.git:/app/.git
+    restart: unless-stopped
+    networks:
+      - mlops_net
+
+  train:
+    build:
+      context: .
+      dockerfile: services/train/Dockerfile
+    container_name: mlops_train
+    env_file:
+      - .env
+    volumes:
+      - ./data:/app/data
+      - ./.dvc:/app/.dvc
+      - ./.git:/app/.git
+    restart: unless-stopped
+    networks:
+      - mlops_net
+
+  predict:
+    build:
+      context: .
+      dockerfile: services/predict/Dockerfile
+    container_name: mlops_predict
+    env_file:
+      - .env
+    restart: unless-stopped
+    networks:
+      - mlops_net
+
+  nginx:
+    image: nginx:alpine
+    container_name: mlops_nginx
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - auth
+      - data_collection
+      - train
+      - predict
+    restart: unless-stopped
+    networks:
+      - mlops_net
+
+networks:
+  mlops_net:
+    driver: bridge
