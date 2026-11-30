@@ -10,6 +10,7 @@ RUN uv pip install --system --no-cache -r requirements.txt
 
 COPY services/__init__.py services/
 COPY services/common/ services/common/
+COPY services/auth/ services/auth/
 COPY services/data_collection/ services/data_collection/
 
 EXPOSE 8003

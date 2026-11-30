@@ -4,11 +4,12 @@ COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
 
 WORKDIR /app
 
-COPY services/data_collection/requirements.txt .
+COPY services/predict/requirements.txt .
 RUN uv pip install --system --no-cache -r requirements.txt
 
 COPY services/__init__.py services/
 COPY services/common/ services/common/
+COPY services/auth/ services/auth/
 COPY services/predict/ services/predict/
 
 EXPOSE 8000

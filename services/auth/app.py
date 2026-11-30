@@ -5,11 +5,12 @@ from fastapi import FastAPI, HTTPException, Depends, status
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from pydantic import BaseModel
 
+from services.common.jwt_utils import decode_access_token
+
 from services.auth.security import (
     verify_password,
     get_password_hash,
     create_access_token,
-    decode_access_token,
 )
 
 import json
