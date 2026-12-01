@@ -1,0 +1,12 @@
+{
+  "admin": {
+    "username": "admin",
+    "password_hash": "$2b$12$1v.aJD2SjF3ifSwTahngZOdvi16lzZXL.7VjIqmweRkC3KCMuj2iq",
+    "role": "admin"
+  },
+  "client": {
+    "username": "client",
+    "password_hash": "$2b$12$bZeRwV1pLvjnP9DdvvX/0eY9pQxkcFpxTfajRTqtvHIek4NSjaJN6",
+    "role": "client"
+  }
+}

@@ -19,7 +19,6 @@ notebooks/
 .env
 .env.*
 !.env.example
-services/auth/*.json
 
 # OS-generated files
 .DS_Store
