@@ -24,21 +24,18 @@ MODEL_ALIAS = "champion"
 model_pipeline = None
 
 
+def load_champion():
+    global model_pipeline
+    model_pipeline = mlflow.sklearn.load_model(f"models:/{MODEL_NAME}@{MODEL_ALIAS}")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """
-    Au démarrage de l'API, télécharge et charge la pipeline du modèle Champion
-    depuis le Model Registry MLflow sur DagsHub.
-    """
-    global model_pipeline
-    model_uri = f"models:/{MODEL_NAME}@{MODEL_ALIAS}"
-    print(f"Chargement du modèle Champion depuis {model_uri}...")
     try:
-        model_pipeline = mlflow.sklearn.load_model(model_uri)
+        load_champion()
         print("Modèle Champion chargé avec succès !")
     except Exception as e:
-        print(f"Erreur lors du chargement du modèle Champion : {e}")
-        raise e
+        print(f"Aucun modèle Champion disponible pour l'instant : {e}")
     yield
 
 
@@ -100,6 +97,17 @@ def health_check():
     if model_pipeline is None:
         raise HTTPException(status_code=503, detail="Modèle non chargé")
     return {"status": "ok", "service": "predict_service", "model_loaded": True}
+
+
+@app.post("/reload", dependencies=[Depends(require_role("admin"))])
+def reload_model():
+    """Recharge le modèle Champion (à appeler après un entraînement)."""
+    try:
+        load_champion()
+        return {"status": "ok", "message": "Modèle Champion rechargé"}
+    except Exception as e:
+        raise HTTPException(status_code=503, detail=f"Chargement impossible : {e}")
+
 
 
 @app.post("/predict", response_model=PredictResponse, dependencies=[Depends(require_role("admin", "client"))])

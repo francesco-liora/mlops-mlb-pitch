@@ -1,10 +1,10 @@
+import dagshub
 import json
 import subprocess
 from datetime import datetime, timedelta
 from pathlib import Path
 from pybaseball import playerid_lookup, statcast_pitcher
 import os
-import subprocess
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -14,7 +14,8 @@ STATE_FILE = RAW_DATA_DIR / ".sync_state.json"
 
 DEFAULT_LAST_NAME = "Skubal"       
 DEFAULT_FIRST_NAME = "Tarik"    
-DEFAULT_LAST_DATE = "2025-09-23"
+DEFAULT_LAST_DATE = "2022-02-23"
+DEFAULT_INITIAL_END_DATE = "2026-02-28"
 
 
 def get_pitcher_mlbam_id(last_name: str, first_name: str) -> int:
@@ -47,24 +48,25 @@ def save_sync_state(state: dict):
         json.dump(state, f, indent=2)
 
 def sync_dvc_to_dagshub():
-    """Versionne le dossier data/raw avec DVC et pousse vers DagsHub (dagshub_remote)."""
-    env = os.environ.copy()
+    """Envoie data/raw sur le dépôt DagsHub défini dans le .env (stockage DVC)."""
+    user = os.getenv("MLFLOW_TRACKING_USERNAME")
+    token = os.getenv("MLFLOW_TRACKING_PASSWORD")
+    uri = os.getenv("MLFLOW_TRACKING_URI", "")
 
-    dagshub_user = os.getenv("MLFLOW_TRACKING_USERNAME")
-    dagshub_token = os.getenv("MLFLOW_TRACKING_TOKEN") or os.getenv("MLFLOW_TRACKING_PASSWORD")
+    if not (user and token and uri):
+        raise EnvironmentError("MLFLOW_TRACKING_USERNAME, MLFLOW_TRACKING_PASSWORD ou MLFLOW_TRACKING_URI manquant dans le .env")
 
-    if not dagshub_user or not dagshub_token:
-        raise EnvironmentError(
-            "MLFLOW_TRACKING_USERNAME ou MLFLOW_TRACKING_TOKEN introuvable dans le fichier .env."
-        )
+    # "https://dagshub.com/user/repo.mlflow" -> "user/repo"
+    repo = uri.replace("https://dagshub.com/", "").replace(".mlflow", "")
 
-    # Injection spécifique pour le remote 'dagshub_remote'
-    env["DVC_REMOTE_DAGSHUB_REMOTE_USER"] = dagshub_user
-    env["DVC_REMOTE_DAGSHUB_REMOTE_PASSWORD"] = dagshub_token
-
-    # Exécution des commandes DVC
-    subprocess.run(["dvc", "add", "data/raw"], check=True, env=env)
-    subprocess.run(["dvc", "push"], check=True, env=env)
+    dagshub.auth.add_app_token(token)
+    dagshub.upload_files(
+        repo=repo,
+        local_path=str(RAW_DATA_DIR),
+        remote_path="data/raw",
+        commit_message="Collecte automatique",
+        versioning="dvc",
+    )
 
 def run_collection(
     last_name: str = DEFAULT_LAST_NAME,
@@ -80,6 +82,9 @@ def run_collection(
     player_key = f"{first_name.lower()}_{last_name.lower()}"
     player_state = state.get(player_key, {})
 
+    if end_date is None and not player_state:
+        end_date = DEFAULT_INITIAL_END_DATE
+
     # 1. Récupération ou résolution de l'ID MLBAM du joueur
     player_id = player_state.get("player_id")
     if not player_id:
@@ -93,8 +98,11 @@ def run_collection(
     if end_date:
         end_dt = datetime.strptime(end_date, "%Y-%m-%d")
     else:
-        end_dt = start_dt + timedelta(days=6)  # Semaine suivante (7 jours inclus)
+        end_dt = start_dt + timedelta(days=6)
 
+    yesterday = datetime.now() - timedelta(days=1)
+    end_dt = min(end_dt, yesterday.replace(hour=0, minute=0, second=0, microsecond=0))  
+    
     start_str = start_dt.strftime("%Y-%m-%d")
     end_str = end_dt.strftime("%Y-%m-%d")
 
