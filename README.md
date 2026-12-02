@@ -1,8 +1,8 @@
 # MLOps MLB Pitch
  
-Projet MLOps de bout en bout : classification des lancers MLB (données Statcast) avec une architecture en microservices.
+An end-to-end MLOps project: classifying MLB pitches (Statcast data) with a microservices architecture.
  
-Le projet collecte automatiquement des données de lancers, les versionne sur DagsHub, entraîne et compare deux modèles (Random Forest et XGBoost), enregistre le meilleur dans le Model Registry MLflow, puis l'expose via une API de prédiction sécurisée par JWT.
+The project automatically collects pitch data, versions it on DagsHub, trains and compares two models (Random Forest and XGBoost), registers the best one in the MLflow Model Registry, and serves it through a prediction API secured with JWT.
  
 ---
  
@@ -10,7 +10,7 @@ Le projet collecte automatiquement des données de lancers, les versionne sur Da
  
 ```
                     ┌──────────────────────┐
-  Navigateur ──────▶│  NGINX  (port 8080)  │
+  Browser ─────────▶│  NGINX  (port 8080)  │
                     └──────────┬───────────┘
         ┌───────────────┬──────┴────────┬────────────────┐
         ▼               ▼               ▼                ▼
@@ -18,243 +18,256 @@ Le projet collecte automatiquement des données de lancers, les versionne sur Da
    auth:8002   data_collection:8003  train:8001    predict:8000
         │               │               │                ▲
         │               ▼               ▼                │
-        │        ./data/raw  ───▶  entraînement          │
+        │        ./data/raw  ───▶   training             │
         │               │               │                │
         │               ▼               ▼                │
         │        DagsHub (DVC)    DagsHub (MLflow) ──────┘
         │                         Model Registry
         │                         alias "champion"
-        └── émet les tokens JWT vérifiés par les autres services
+        └── issues the JWT tokens checked by the other services
 ```
  
-| Service | Rôle | Préfixe NGINX | Rôle requis |
+| Service | Purpose | NGINX prefix | Required role |
 |---|---|---|---|
-| `auth` | Authentification et émission de tokens JWT | `/auth/` | aucun |
-| `data_collection` | Collecte Statcast (pybaseball) et versionnement sur DagsHub | `/collect/` | `admin` |
-| `train` | Entraînement RF et XGBoost, enregistrement du champion | `/train/` | `admin` |
-| `predict` | Inférence avec le modèle champion (JSON ou CSV) | `/predict/` | `admin` ou `client` |
+| `auth` | Authentication and JWT issuance | `/auth/` | none |
+| `data_collection` | Statcast collection (pybaseball) and versioning on DagsHub | `/collect/` | `admin` |
+| `train` | RF and XGBoost training, champion registration | `/train/` | `admin` |
+| `predict` | Inference with the champion model (JSON or CSV) | `/predict/` | `admin` or `client` |
  
-Les services `data_collection` et `train` partagent le dossier `./data` de votre machine via un volume Docker.
+The `data_collection` and `train` services share your machine's `./data` folder through a Docker volume.
  
 ---
  
-## Prérequis
+## Prerequisites
  
 - [Docker Desktop](https://www.docker.com/products/docker-desktop/)
 - [Git](https://git-scm.com/)
-- Un compte [DagsHub](https://dagshub.com/) (gratuit)
-- Optionnel, pour le développement local : [uv](https://docs.astral.sh/uv/)
+- A [DagsHub](https://dagshub.com/) account (free)
+- Optional, for local development: [uv](https://docs.astral.sh/uv/)
 ---
  
 ## Installation
  
-### 1. Créer votre dépôt DagsHub
+### 1. Create your DagsHub repository
  
-1. Créez un compte sur DagsHub.
-2. Créez un **nouveau dépôt vide**, par exemple `mlops-mlb-pitch`.
-3. Générez un token : **Settings > Tokens > Generate new token**. Conservez-le, il ne sera plus affiché.
-Votre dépôt DagsHub stockera **vos** données (DVC) et **vos** expériences et modèles (MLflow).
+1. Create a DagsHub account.
+2. Create a **new empty repository**, for example `mlops-mlb-pitch`.
+3. Generate a token: **Settings > Tokens > Generate new token**. Save it, as it will not be shown again.
+Your DagsHub repository will store **your** data (DVC) and **your** experiments and models (MLflow).
  
-### 2. Cloner le projet
+### 2. Clone the project
  
 ```bash
-git clone https://github.com/francesco-liora/mlops-mlb-pitch.git
+git clone <REPOSITORY_URL>
 cd mlops-mlb-pitch
 ```
  
-> Sous Windows, évitez de cloner dans un dossier synchronisé (OneDrive, Dropbox), qui peut corrompre les environnements virtuels.
+> On Windows, avoid cloning into a synced folder (OneDrive, Dropbox), which can corrupt virtual environments.
  
-### 3. Configurer les variables d'environnement
+### 3. Configure the environment variables
  
 ```bash
 cp .env.example .env
 ```
  
-Ouvrez `.env` et remplissez-le :
+Open `.env` and fill in your DagsHub information (no spaces around `=`):
  
 ```dotenv
-MLFLOW_TRACKING_URI=https://dagshub.com/<votre-user>/<votre-repo>.mlflow
-MLFLOW_TRACKING_USERNAME=<votre-user-dagshub>
-MLFLOW_TRACKING_PASSWORD=<votre-token-dagshub>
+MLFLOW_TRACKING_USERNAME=<your-dagshub-user>
+MLFLOW_TRACKING_PASSWORD=<your-dagshub-token>
+MLFLOW_TRACKING_URI=https://dagshub.com/<your-user>/<your-repo>.mlflow
  
-JWT_SECRET_KEY=<clé-générée>
+JWT_SECRET_KEY=<demo key, already filled in>
 ```
  
-Pour générer `JWT_SECRET_KEY` :
+**About `JWT_SECRET_KEY`:** `.env.example` already contains a demo key, so the project works out of the box. This key **signs the JWT tokens** issued by the `auth` service and checked by the other services. It has nothing to do with the user passwords, which are hashed separately with bcrypt in `services/auth/users.json`.
+ 
+You can replace it with your own key at any time, without affecting the existing users (already issued tokens simply become invalid, so you have to log in again):
  
 ```bash
 python -c "import secrets; print(secrets.token_hex(32))"
 ```
  
-> ⚠️ Le fichier `.env` contient vos secrets. Il est exclu de Git et ne doit **jamais** être commité ni partagé.
+> ⚠️ The demo key is public, since it is in the repository: it is fine for this course, but always generate your own key for any real deployment.
+>
+> ⚠️ The `.env` file contains your secrets (DagsHub token). It is excluded from Git and must **never** be committed or shared.
  
-### 4. Lancer l'application
+### 4. Start the application
  
 ```bash
 docker compose up --build
 ```
  
-Le premier build prend quelques minutes. Les services sont prêts quand les logs affichent `Application startup complete` pour chacun d'eux.
+The first build takes a few minutes. The services are ready when the logs show `Application startup complete` for each of them.
  
-Au premier lancement, le service `predict` affiche `Aucun modèle Champion disponible pour l'instant` : c'est normal, aucun modèle n'a encore été entraîné.
+On first launch, the `predict` service logs `Aucun modèle Champion disponible pour l'instant` (no champion model available yet): this is expected, since no model has been trained.
  
 ---
  
-## Utilisation : le parcours complet
+## Usage: the full workflow
  
-Toutes les interfaces passent par NGINX, sur `http://localhost:8080`.
+All interfaces go through NGINX, at `http://localhost:8080`.
  
-| Service | Documentation Swagger |
+| Service | Swagger documentation |
 |---|---|
 | Auth | http://localhost:8080/auth/docs |
-| Collecte | http://localhost:8080/collect/docs |
-| Entraînement | http://localhost:8080/train/docs |
-| Prédiction | http://localhost:8080/predict/docs |
+| Collection | http://localhost:8080/collect/docs |
+| Training | http://localhost:8080/train/docs |
+| Prediction | http://localhost:8080/predict/docs |
  
-### Étape 0 : s'authentifier
+### Step 0: authenticate
  
-Dans chaque Swagger, cliquez sur **Authorize** (le cadenas), puis saisissez un identifiant et un mot de passe. Swagger récupère le token et l'ajoute automatiquement à chaque requête.
+In each Swagger page, click **Authorize** (the padlock), then enter a username and password. Swagger fetches the token and adds it automatically to every request.
  
-Les comptes sont définis dans `services/auth/users.json`. Les identifiants de test vous sont communiqués par le formateur.
+Test accounts (defined in `services/auth/users.json`):
  
-### Étape 1 : collecter les données
+| Username | Password | Role | Access |
+|---|---|---|---|
+| `admin` | `admin123` | `admin` | all services (collection, training, reload, prediction) |
+| `client` | `client123` | `client` | prediction only |
  
-Sur http://localhost:8080/collect/docs, lancez `POST /collect` avec un body vide :
+### Step 1: collect the data
+ 
+At http://localhost:8080/collect/docs, run `POST /collect` with an empty body:
  
 ```json
 {}
 ```
  
-- **Premier appel** (aucune collecte précédente) : rattrapage automatique de l'historique, du 24/02/2022 au 28/02/2026. Comptez plusieurs minutes.
-- **Appels suivants** : collecte de la semaine suivant la dernière collecte.
-- Une collecte automatique tourne aussi **chaque lundi à 9h00**.
-Les CSV sont écrits dans `./data/raw/` et envoyés sur votre dépôt DagsHub. Le fichier `data/raw/.sync_state.json` mémorise la dernière date collectée.
+- **First call** (no previous collection): automatic backfill of the history, from 2022-02-24 to 2026-02-28. This takes several minutes.
+- **Following calls**: collection of the week after the last collected date (never beyond yesterday).
+- An automatic collection also runs **every Monday at 9:00**.
+The CSV files are written to `./data/raw/` and uploaded to your DagsHub repository. The `data/raw/.sync_state.json` file stores the last collected date.
  
-Pour forcer une date de fin :
+To force an end date:
  
 ```json
 {"end_date": "2026-03-31"}
 ```
  
-### Étape 2 : entraîner les modèles
+### Step 2: train the models
  
-Sur http://localhost:8080/train/docs, lancez `POST /train`.
+At http://localhost:8080/train/docs, run `POST /train`.
  
-Le service :
-1. fusionne et dédoublonne tous les CSV de `data/raw/` ;
-2. entraîne un Random Forest et un XGBoost ;
-3. enregistre les deux runs (paramètres, métriques, modèle) dans MLflow sur DagsHub ;
-4. enregistre le meilleur modèle (macro F1) dans le Model Registry avec l'alias `champion`.
-Vous pouvez suivre les runs dans l'onglet **Experiments** de votre dépôt DagsHub.
+The service:
+1. merges and deduplicates all CSV files in `data/raw/`;
+2. trains a Random Forest and an XGBoost model;
+3. logs both runs (parameters, metrics, model) to MLflow on DagsHub;
+4. registers the best model (macro F1) in the Model Registry with the `champion` alias.
+You can follow the runs in the **Experiments** tab of your DagsHub repository.
  
-### Étape 3 : charger le modèle dans le service de prédiction
+### Step 3: load the model into the prediction service
  
-Sur http://localhost:8080/predict/docs, lancez `POST /reload` (rôle `admin`).
+At http://localhost:8080/predict/docs, run `POST /reload` (`admin` role).
  
-### Étape 4 : prédire
+### Step 4: predict
  
-Toujours sur http://localhost:8080/predict/docs :
+Still at http://localhost:8080/predict/docs:
  
-- `POST /predict` : un lancer ou une liste de lancers en JSON (l'exemple pré-rempli fonctionne) ;
-- `POST /predict/csv` : un fichier CSV.
-Vérifiez l'état du service à tout moment sur http://localhost:8080/predict/health.
+- `POST /predict`: one pitch or a list of pitches as JSON (the pre-filled example works);
+- `POST /predict/csv`: a CSV file.
+Check the service status at any time at http://localhost:8080/predict/health.
  
 ---
  
-## Utilisation en ligne de commande (curl)
+## Command-line usage (curl)
  
 ```bash
-# 1. Obtenir un token
+# 1. Get a token
 TOKEN=$(curl -s -X POST http://localhost:8080/auth/login \
-  -d "username=<user>&password=<mot-de-passe>" \
+  -d "username=admin&password=admin123" \
   | python -c "import sys, json; print(json.load(sys.stdin)['access_token'])")
  
-# 2. Collecter
+# 2. Collect
 curl -X POST http://localhost:8080/collect/collect \
   -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{}'
  
-# 3. Entraîner
+# 3. Train
 curl -X POST http://localhost:8080/train/train -H "Authorization: Bearer $TOKEN"
  
-# 4. Recharger le modèle
+# 4. Reload the model
 curl -X POST http://localhost:8080/predict/reload -H "Authorization: Bearer $TOKEN"
  
-# 5. Vérifier qu'une requête sans token est bien refusée (401 attendu)
+# 5. Check that a request without a token is rejected (401 expected)
 curl -i -X POST http://localhost:8080/predict/predict -H "Content-Type: application/json" -d '{}'
 ```
  
 ---
  
-## Gestion des utilisateurs
+## User management
  
-Les utilisateurs sont stockés dans `services/auth/users.json`, avec un mot de passe hashé (bcrypt) et un rôle (`admin` ou `client`).
+Users are stored in `services/auth/users.json`, with a hashed password (bcrypt) and a role (`admin` or `client`). Two accounts are provided by default: `admin` / `admin123` and `client` / `client123`.
  
-Pour générer le hash d'un nouveau mot de passe (environnement local avec uv) :
+The passwords are never stored in clear text: only their bcrypt hash is. To change a password or add a user, generate a new hash and paste it into `users.json`.
+ 
+To generate the hash of a new password (local environment with uv):
  
 ```bash
-uv run python -c "from services.auth.security import get_password_hash; print(get_password_hash('MonMotDePasse'))"
+uv run python -c "from services.auth.security import get_password_hash; print(get_password_hash('MyPassword'))"
 ```
  
-Reconstruisez ensuite le service : `docker compose up -d --build auth`.
+Then rebuild the service: `docker compose up -d --build auth`.
  
 ---
  
-## Développement local (sans Docker)
+## Local development (without Docker)
  
 ```bash
 uv sync
 uv run uvicorn services.auth.app:app --port 8000
-uv run uvicorn services.predict.app:app --port 8001   # dans un autre terminal
+uv run uvicorn services.predict.app:app --port 8001   # in another terminal
 ```
  
-Chaque service doit écouter sur un port différent. Sans NGINX, le bouton **Authorize** de Swagger ne peut pas joindre `/auth/login` : utilisez curl pour obtenir un token.
+Each service must listen on a different port. Without NGINX, the Swagger **Authorize** button cannot reach `/auth/login`: use curl to get a token.
  
 ---
  
-## Structure du projet
+## Project structure
  
 ```
 mlops-mlb-pitch/
 ├── docker-compose.yml
-├── nginx/                    # configuration du reverse proxy
-├── .env.example              # modèle de configuration (à copier en .env)
+├── nginx/                    # reverse proxy configuration
+├── .env.example              # configuration template (copy to .env)
 ├── data/
-│   ├── raw/                  # CSV collectés + .sync_state.json
-│   └── processed/            # jeu d'entraînement fusionné
+│   ├── raw/                  # collected CSV files + .sync_state.json
+│   └── processed/            # merged training dataset
 └── services/
-    ├── common/               # code partagé : JWT (jwt_utils.py), dépendances FastAPI (deps.py)
-    ├── auth/                 # authentification, users.json
-    ├── data_collection/      # collecte Statcast et planificateur hebdomadaire
-    ├── train/                # entraînement et Model Registry
-    └── predict/              # inférence
+    ├── common/               # shared code: JWT (jwt_utils.py), FastAPI dependencies (deps.py)
+    ├── auth/                 # authentication, users.json
+    ├── data_collection/      # Statcast collection and weekly scheduler
+    ├── train/                # training and Model Registry
+    └── predict/              # inference
 ```
  
 ---
  
-## Dépannage
+## Troubleshooting
  
-| Problème | Cause probable | Solution |
+| Problem | Likely cause | Solution |
 |---|---|---|
-| `ports are not available ... :80` ou `:8080` | Port déjà utilisé ou réservé par Windows | Changer le port de NGINX dans `docker-compose.yml`, par exemple `"8888:80"` |
-| `404 Not Found` (page NGINX) | Mauvais préfixe d'URL | Utiliser `/auth/`, `/collect/`, `/train/` ou `/predict/` |
-| `{"detail":"Not Found"}` | L'URL atteint le service, mais l'endpoint n'existe pas | Vérifier le chemin dans le Swagger du service |
-| `504 Gateway Timeout` sur `/collect` ou `/train` | Opération longue coupée par NGINX | Vérifier `proxy_read_timeout` dans la configuration NGINX ; l'opération continue en arrière-plan, suivre les logs |
-| `401 Unauthorized` | Token absent, invalide ou expiré | Refaire **Authorize** |
-| `403 Forbidden` | Rôle insuffisant | Utiliser un compte `admin` |
-| `503 Modèle non prêt` sur `/predict` | Aucun modèle champion chargé | Lancer `/train` puis `/predict/reload` |
-| Erreur d'authentification DagsHub | `.env` incomplet ou token invalide | Vérifier `MLFLOW_TRACKING_*` dans `.env`, puis `docker compose up -d` |
+| `ports are not available ... :80` or `:8080` | Port already in use or reserved by Windows | Change the NGINX port in `docker-compose.yml`, for example `"8888:80"` |
+| `404 Not Found` (NGINX page) | Wrong URL prefix | Use `/auth/`, `/collect/`, `/train/` or `/predict/` |
+| `{"detail":"Not Found"}` | The URL reaches the service, but the endpoint does not exist | Check the path in the service's Swagger |
+| `504 Gateway Timeout` on `/collect` or `/train` | Long operation cut off by NGINX | Check `proxy_read_timeout` in the NGINX configuration; the operation keeps running in the background, follow the logs |
+| `401 Unauthorized` | Missing, invalid or expired token | Click **Authorize** again |
+| `403 Forbidden` | Insufficient role | Use an `admin` account |
+| `503 Model not ready` on `/predict` | No champion model loaded | Run `/train`, then `/predict/reload` |
+| `MLFLOW_TRACKING_URI missing` at startup | `.env` not created or incomplete | Create `.env` from `.env.example`, then `docker compose up -d` |
+| DagsHub authentication error | Invalid token or wrong username | Check the `MLFLOW_TRACKING_*` variables in `.env` |
  
-Consulter les logs d'un service :
+View a service's logs:
  
 ```bash
 docker compose ps
 docker compose logs -f <auth|data_collection|train|predict|nginx>
 ```
  
-Arrêter l'application :
+Stop the application:
  
 ```bash
 docker compose down
 ```
  
-Les données de `./data` sont conservées sur votre machine.
+The data in `./data` is kept on your machine.
+ 

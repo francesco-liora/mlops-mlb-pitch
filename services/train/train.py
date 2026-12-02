@@ -12,8 +12,9 @@ from xgboost import XGBClassifier
 from services.train.preprocessing import preprocess_for_training
 
 # Configuration de l'URI MLflow (DagsHub par défaut)
-DAGSHUB_MLFLOW_URI = "https://dagshub.com/francesco-liora/mlops-mlb-pitch.mlflow"
-MLFLOW_TRACKING_URI = os.getenv("MLFLOW_TRACKING_URI", DAGSHUB_MLFLOW_URI)
+MLFLOW_TRACKING_URI = os.getenv("MLFLOW_TRACKING_URI")
+if not MLFLOW_TRACKING_URI:
+    raise RuntimeError("MLFLOW_TRACKING_URI missing: create the .env file from .env.example")
 mlflow.set_tracking_uri(MLFLOW_TRACKING_URI)
 
 EXPERIMENT_NAME = "MLB Pitch Classification"
