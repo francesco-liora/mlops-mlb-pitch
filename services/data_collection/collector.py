@@ -1,4 +1,3 @@
-import dagshub
 import json
 import subprocess
 from datetime import datetime, timedelta
@@ -11,6 +10,7 @@ load_dotenv()
 
 RAW_DATA_DIR = Path("data/raw")
 STATE_FILE = RAW_DATA_DIR / ".sync_state.json"
+DVC_REMOTE = os.getenv("DVC_REMOTE", "minio")
 
 DEFAULT_LAST_NAME = "Skubal"       
 DEFAULT_FIRST_NAME = "Tarik"    
@@ -47,26 +47,23 @@ def save_sync_state(state: dict):
     with open(STATE_FILE, "w", encoding="utf-8") as f:
         json.dump(state, f, indent=2)
 
-def sync_dvc_to_dagshub():
-    """Envoie data/raw sur le dépôt DagsHub défini dans le .env (stockage DVC)."""
-    user = os.getenv("MLFLOW_TRACKING_USERNAME")
-    token = os.getenv("MLFLOW_TRACKING_PASSWORD")
-    uri = os.getenv("MLFLOW_TRACKING_URI", "")
+def sync_dvc_to_minio():
+    """Versionne data/raw avec DVC et l'envoie sur le remote MinIO (bucket s3://dvc).
 
-    if not (user and token and uri):
-        raise EnvironmentError("MLFLOW_TRACKING_USERNAME, MLFLOW_TRACKING_PASSWORD ou MLFLOW_TRACKING_URI manquant dans le .env")
+    Les identifiants et l'adresse de MinIO sont lus dans les variables
+    d'environnement (AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_ENDPOINT_URL).
+    """
+    missing = [v for v in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_ENDPOINT_URL") if not os.getenv(v)]
+    if missing:
+        raise EnvironmentError(f"Variables manquantes pour DVC/MinIO : {', '.join(missing)}")
 
-    # "https://dagshub.com/user/repo.mlflow" -> "user/repo"
-    repo = uri.replace("https://dagshub.com/", "").replace(".mlflow", "")
-
-    dagshub.auth.add_app_token(token)
-    dagshub.upload_files(
-        repo=repo,
-        local_path=str(RAW_DATA_DIR),
-        remote_path="data/raw",
-        commit_message="Collecte automatique",
-        versioning="dvc",
-    )
+    for cmd in (
+        ["dvc", "add", str(RAW_DATA_DIR)],      # met à jour data/raw.dvc (hash des données)
+        ["dvc", "push", "-r", DVC_REMOTE],      # envoie les fichiers vers MinIO
+    ):
+        result = subprocess.run(cmd, capture_output=True, text=True)
+        if result.returncode != 0:
+            raise RuntimeError(f"Échec de '{' '.join(cmd)}' : {result.stderr.strip()}")
 
 def run_collection(
     last_name: str = DEFAULT_LAST_NAME,
@@ -141,7 +138,7 @@ def run_collection(
     save_sync_state(state)
 
     if push_dvc:
-        sync_dvc_to_dagshub()
+        sync_dvc_to_minio()
 
     return {
         "status": "success",

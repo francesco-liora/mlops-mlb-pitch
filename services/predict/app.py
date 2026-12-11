@@ -13,8 +13,9 @@ from services.common.deps import require_role
 # 1. Chargement des variables d'environnement (.env)
 load_dotenv()
 
-DAGSHUB_MLFLOW_URI = "https://dagshub.com/francesco-liora/mlops-mlb-pitch.mlflow"
-MLFLOW_TRACKING_URI = os.getenv("MLFLOW_TRACKING_URI", DAGSHUB_MLFLOW_URI)
+# Serveur MLflow auto-hébergé (service "mlflow" du docker-compose).
+# Les artefacts sont servis par MLflow : aucun identifiant MinIO n'est nécessaire ici.
+MLFLOW_TRACKING_URI = os.getenv("MLFLOW_TRACKING_URI", "http://mlflow:5000")
 mlflow.set_tracking_uri(MLFLOW_TRACKING_URI)
 
 MODEL_NAME = "MLB_Pitch_Classifier"

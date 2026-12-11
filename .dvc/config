@@ -1,4 +1,4 @@
 [core]
-    remote = dagshub_remote
-['remote "dagshub_remote"']
-    url = https://dagshub.com/francesco-liora/mlops-mlb-pitch.dvc
+    remote = minio
+['remote "minio"']
+    url = s3://dvc

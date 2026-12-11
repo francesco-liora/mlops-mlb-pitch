@@ -21,6 +21,14 @@ services:
       - ./data:/app/data
       - ./.dvc:/app/.dvc
       - ./.git:/app/.git
+    depends_on:
+      create-buckets:
+        condition: service_completed_successfully
+    environment:
+      AWS_ACCESS_KEY_ID: ${MINIO_ROOT_USER}
+      AWS_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD}
+      AWS_ENDPOINT_URL: http://minio:9000
+      DVC_REMOTE: minio
     restart: unless-stopped
     networks:
       - mlops_net
@@ -36,6 +44,11 @@ services:
       - ./data:/app/data
       - ./.dvc:/app/.dvc
       - ./.git:/app/.git
+    depends_on:
+      mlflow:
+        condition: service_healthy
+    environment:
+      MLFLOW_TRACKING_URI: http://mlflow:5000
     restart: unless-stopped
     networks:
       - mlops_net
@@ -47,6 +60,11 @@ services:
     container_name: mlops_predict
     env_file:
       - .env
+    depends_on:
+      mlflow:
+        condition: service_healthy
+    environment:
+      MLFLOW_TRACKING_URI: http://mlflow:5000
     restart: unless-stopped
     networks:
       - mlops_net
@@ -66,6 +84,85 @@ services:
     restart: unless-stopped
     networks:
       - mlops_net
+
+  postgres:
+    image: postgres:16
+    container_name: mlops_postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      retries: 10
+    restart: unless-stopped
+    networks:
+      - mlops_net
+
+  minio:
+    image: cgr.dev/chainguard/minio:latest
+    container_name: mlops_minio
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    ports:
+      - "9000:9000"   # API S3 (DVC depuis ta machine)
+      - "9001:9001"   # console web MinIO
+    volumes:
+      - minio_data:/data
+    restart: unless-stopped
+    networks:
+      - mlops_net
+
+  create-buckets:   # s'exécute une fois, puis s'arrête (normal)
+    image: amazon/aws-cli
+    container_name: mlops_create_buckets
+    depends_on: [minio]
+    environment:
+      AWS_ACCESS_KEY_ID: ${MINIO_ROOT_USER}
+      AWS_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD}
+    entrypoint: ["/bin/sh", "-c"]
+    command: >
+      "sleep 5;
+       aws --endpoint-url http://minio:9000 s3 mb s3://mlflow || true;
+       aws --endpoint-url http://minio:9000 s3 mb s3://dvc || true"
+    networks:
+      - mlops_net
+
+  mlflow:
+    build: ./services/mlflow
+    container_name: mlops_mlflow
+    depends_on:
+      postgres:
+        condition: service_healthy
+      create-buckets:
+        condition: service_completed_successfully
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+      MLFLOW_S3_ENDPOINT_URL: http://minio:9000
+      AWS_ACCESS_KEY_ID: ${MINIO_ROOT_USER}
+      AWS_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD}
+    ports:
+      - "5000:5000"   # interface MLflow
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    restart: unless-stopped
+    networks:
+      - mlops_net
+
+volumes:
+  pg_data:
+  minio_data:
 
 networks:
   mlops_net:
